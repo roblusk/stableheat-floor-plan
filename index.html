@@ -728,6 +728,7 @@
       const b = poly[(i + 1) % poly.length];
       const len = Math.sqrt((b.x - a.x) ** 2 + (b.y - a.y) ** 2);
       if (len < 0.5) continue;
+      const isHoriz = Math.abs(b.y - a.y) < 0.01;
       handles.push({
         x: (a.x + b.x) / 2,
         y: (a.y + b.y) / 2,
@@ -735,10 +736,36 @@
         idx: handles.length,
         ax: a.x, ay: a.y,
         bx: b.x, by: b.y,
-        isHorizontal: Math.abs(b.y - a.y) < 0.01
+        isHorizontal: isHoriz,
+        wallId: identifyWall(a, b, isHoriz)
       });
     }
     return handles;
+  }
+
+  // Tag each wall segment with a stable identity so dragging works
+  // even after coordinates change mid-drag.
+  function identifyWall(a, b, isHoriz) {
+    if (isHoriz) {
+      const wy = a.y;
+      if (Math.abs(wy) < 0.01) return 'top';
+      if (Math.abs(wy - room.h) < 0.01) return 'bottom';
+      // Cutout horizontal wall — find which cutout
+      for (const c of cutouts) {
+        let cutY = (c.corner === 'tl' || c.corner === 'tr') ? c.h : room.h - c.h;
+        if (Math.abs(wy - cutY) < 0.3) return 'cutout-h-' + c.corner;
+      }
+    } else {
+      const wx = a.x;
+      if (Math.abs(wx) < 0.01) return 'left';
+      if (Math.abs(wx - room.w) < 0.01) return 'right';
+      // Cutout vertical wall
+      for (const c of cutouts) {
+        let cutX = (c.corner === 'tl' || c.corner === 'bl') ? c.w : room.w - c.w;
+        if (Math.abs(wx - cutX) < 0.3) return 'cutout-v-' + c.corner;
+      }
+    }
+    return 'unknown';
   }
 
   function updateStats(calc) {
@@ -823,7 +850,7 @@
       const dist = Math.sqrt((px - hpx) ** 2 + (py - hpy) ** 2);
       if (dist < HANDLE_SIZE + 6) {
         state = 'DRAGGING';
-        drag = { handle: h, handleIdx: h.idx };
+        drag = { handle: h, handleIdx: h.idx, wallId: h.wallId, isHorizontal: h.isHorizontal };
         canvas.style.cursor = h.isHorizontal ? 'ns-resize' : 'ew-resize';
         render();
         return;
@@ -834,14 +861,10 @@
   canvas.addEventListener('mousemove', function(e) {
     if (state === 'DRAGGING' && drag) {
       const rm = mouseToRoom(e);
-      const h = drag.handle;
-
-      if (h.isHorizontal) {
-        // Moving a horizontal wall up/down
-        applyHorizontalDrag(h, rm.ft_y);
+      if (drag.isHorizontal) {
+        applyHorizontalDrag(drag.wallId, rm.ft_y);
       } else {
-        // Moving a vertical wall left/right
-        applyVerticalDrag(h, rm.ft_x);
+        applyVerticalDrag(drag.wallId, rm.ft_x);
       }
       render();
       return;
@@ -887,84 +910,50 @@
     }
   });
 
-  function applyHorizontalDrag(h, newY) {
+  function applyHorizontalDrag(wallId, newY) {
     const sy = snapVal(newY);
 
-    // Determine which wall this is
-    // For the main rect: top wall y=0, bottom wall y=room.h
-    // For cutouts, it depends on the corner
-
-    const wallY = h.ay; // y-coordinate of this horizontal segment
-    const poly = getRoomPolygon();
-    const a = poly[h.segIdx];
-    const b = poly[(h.segIdx + 1) % poly.length];
-
-    // Check if this is the main top wall (y=0), main bottom wall (y=room.h)
-    // or a cutout wall
-    if (Math.abs(wallY) < 0.01 && cutouts.length === 0) {
-      // Top wall of simple rect - resize from top
-      const delta = sy;
-      const newH = room.h - delta;
-      if (newH >= MIN_DIM) { room.h = newH; /* shift would be complex, skip */ }
-    } else if (Math.abs(wallY - room.h) < 0.01) {
-      // Bottom wall
+    if (wallId === 'bottom') {
       const newH = snapVal(Math.max(MIN_DIM, sy));
-      // Ensure cutouts still fit
       for (const c of cutouts) {
         if (newH < c.h + MIN_DIM) return;
       }
       room.h = newH;
-    } else if (Math.abs(wallY) < 0.01) {
-      // Top wall with cutouts - just resize room height from bottom
+    } else if (wallId === 'top' && cutouts.length === 0) {
+      // Top wall only draggable without cutouts (origin shifts are complex)
       return;
-    } else {
-      // Cutout horizontal wall
-      for (const c of cutouts) {
-        let cutWallY;
-        if (c.corner === 'tl' || c.corner === 'tr') cutWallY = c.h;
-        else cutWallY = room.h - c.h;
-
-        if (Math.abs(wallY - cutWallY) < 0.3) {
-          if (c.corner === 'tl' || c.corner === 'tr') {
-            c.h = snapVal(Math.max(1, Math.min(room.h - MIN_DIM, sy)));
-          } else {
-            c.h = snapVal(Math.max(1, Math.min(room.h - MIN_DIM, room.h - sy)));
-          }
-          return;
-        }
+    } else if (wallId.startsWith('cutout-h-')) {
+      const corner = wallId.replace('cutout-h-', '');
+      const c = cutouts.find(ct => ct.corner === corner);
+      if (!c) return;
+      if (corner === 'tl' || corner === 'tr') {
+        c.h = snapVal(Math.max(1, Math.min(room.h - MIN_DIM, sy)));
+      } else {
+        c.h = snapVal(Math.max(1, Math.min(room.h - MIN_DIM, room.h - sy)));
       }
     }
   }
 
-  function applyVerticalDrag(h, newX) {
+  function applyVerticalDrag(wallId, newX) {
     const sx = snapVal(newX);
-    const wallX = h.ax;
 
-    if (Math.abs(wallX - room.w) < 0.01 || (Math.abs(wallX - room.w) < 0.01)) {
-      // Right wall
+    if (wallId === 'right') {
       const newW = snapVal(Math.max(MIN_DIM, sx));
       for (const c of cutouts) {
         if (newW < c.w + MIN_DIM) return;
       }
       room.w = newW;
-    } else if (Math.abs(wallX) < 0.01 && cutouts.length === 0) {
-      // Left wall of simple rect
-      return; // anchored at origin
-    } else {
-      // Cutout vertical wall
-      for (const c of cutouts) {
-        let cutWallX;
-        if (c.corner === 'tl' || c.corner === 'bl') cutWallX = c.w;
-        else cutWallX = room.w - c.w;
-
-        if (Math.abs(wallX - cutWallX) < 0.3) {
-          if (c.corner === 'tl' || c.corner === 'bl') {
-            c.w = snapVal(Math.max(1, Math.min(room.w - MIN_DIM, sx)));
-          } else {
-            c.w = snapVal(Math.max(1, Math.min(room.w - MIN_DIM, room.w - sx)));
-          }
-          return;
-        }
+    } else if (wallId === 'left') {
+      // Left wall anchored at origin
+      return;
+    } else if (wallId.startsWith('cutout-v-')) {
+      const corner = wallId.replace('cutout-v-', '');
+      const c = cutouts.find(ct => ct.corner === corner);
+      if (!c) return;
+      if (corner === 'tl' || corner === 'bl') {
+        c.w = snapVal(Math.max(1, Math.min(room.w - MIN_DIM, sx)));
+      } else {
+        c.w = snapVal(Math.max(1, Math.min(room.w - MIN_DIM, room.w - sx)));
       }
     }
   }
