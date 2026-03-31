@@ -273,15 +273,28 @@
   @media (max-width: 900px) {
     main {
       flex-direction: column;
+      padding: 12px;
+      gap: 12px;
     }
     .sidebar {
       width: 100%;
-      flex-direction: row;
-      flex-wrap: wrap;
+      flex-direction: column;
     }
     .sidebar .card {
-      flex: 1;
-      min-width: 250px;
+      min-width: 0;
+    }
+    header {
+      padding: 12px 16px;
+    }
+    header h1 {
+      font-size: 18px;
+    }
+    .toolbar {
+      justify-content: center;
+    }
+    .toolbar button {
+      padding: 10px 16px;
+      font-size: 14px;
     }
   }
 </style>
@@ -418,7 +431,9 @@
   const CANVAS_PADDING = 60;          // pixels around room for dimension labels
   const SNAP = 0.5;                   // snap to half-foot increments
   const MIN_DIM = 3;                  // minimum room dimension in feet
-  const HANDLE_SIZE = 8;              // drag handle size in pixels
+  const IS_TOUCH = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  const HANDLE_SIZE = IS_TOUCH ? 14 : 8;   // larger handles on touch devices
+  const HIT_SLOP = IS_TOUCH ? 20 : 6;      // extra hit area around handles
 
   // --- State ---
   let room = { w: 15, h: 12 };
@@ -434,7 +449,8 @@
   function resizeCanvas() {
     const wrapper = canvas.parentElement;
     const displayW = wrapper.clientWidth - 32;
-    const displayH = Math.max(500, window.innerHeight - 250);
+    const isMobile = window.innerWidth <= 900;
+    const displayH = isMobile ? Math.max(320, window.innerHeight * 0.45) : Math.max(500, window.innerHeight - 250);
     canvas.style.width = displayW + 'px';
     canvas.style.height = displayH + 'px';
     canvas.width = displayW * dpr;
@@ -848,7 +864,7 @@
       const hpx = ftToPx(h.x) + origin.x;
       const hpy = ftToPx(h.y) + origin.y;
       const dist = Math.sqrt((px - hpx) ** 2 + (py - hpy) ** 2);
-      if (dist < HANDLE_SIZE + 6) {
+      if (dist < HANDLE_SIZE + HIT_SLOP) {
         state = 'DRAGGING';
         drag = {
           handle: h, handleIdx: h.idx, wallId: h.wallId, isHorizontal: h.isHorizontal,
@@ -887,7 +903,7 @@
       const hpx = ftToPx(h.x) + origin.x;
       const hpy = ftToPx(h.y) + origin.y;
       const dist = Math.sqrt((px - hpx) ** 2 + (py - hpy) ** 2);
-      if (dist < HANDLE_SIZE + 6) {
+      if (dist < HANDLE_SIZE + HIT_SLOP) {
         canvas.style.cursor = h.isHorizontal ? 'ns-resize' : 'ew-resize';
         hovering = true;
         break;
@@ -913,6 +929,77 @@
       state = 'IDLE';
       drag = null;
       canvas.style.cursor = 'default';
+      render();
+    }
+  });
+
+  // --- Touch support ---
+  function touchToMousePos(e) {
+    const t = e.touches[0] || e.changedTouches[0];
+    const rect = canvas.getBoundingClientRect();
+    return { px: t.clientX - rect.left, py: t.clientY - rect.top };
+  }
+
+  canvas.addEventListener('touchstart', function(e) {
+    const { px, py } = touchToMousePos(e);
+
+    if (state === 'PLACING_CUTOUT') {
+      const origin = roomOrigin();
+      const fakeE = { clientX: (e.touches[0] || e.changedTouches[0]).clientX, clientY: (e.touches[0] || e.changedTouches[0]).clientY };
+      placeCutout(fakeE);
+      e.preventDefault();
+      return;
+    }
+
+    const origin = roomOrigin();
+    const handles = getHandles();
+
+    for (const h of handles) {
+      const hpx = ftToPx(h.x) + origin.x;
+      const hpy = ftToPx(h.y) + origin.y;
+      const dist = Math.sqrt((px - hpx) ** 2 + (py - hpy) ** 2);
+      if (dist < HANDLE_SIZE + HIT_SLOP) {
+        state = 'DRAGGING';
+        drag = {
+          handle: h, handleIdx: h.idx, wallId: h.wallId, isHorizontal: h.isHorizontal,
+          startPx: px, startPy: py,
+          startW: room.w, startH: room.h,
+          startCutouts: cutouts.map(c => ({ ...c }))
+        };
+        e.preventDefault();
+        render();
+        return;
+      }
+    }
+  }, { passive: false });
+
+  canvas.addEventListener('touchmove', function(e) {
+    if (state === 'DRAGGING' && drag) {
+      e.preventDefault();
+      const { px, py } = touchToMousePos(e);
+      const deltaFtX = pxToFt(px - drag.startPx);
+      const deltaFtY = pxToFt(py - drag.startPy);
+      if (drag.isHorizontal) {
+        applyHorizontalDrag(drag.wallId, deltaFtY);
+      } else {
+        applyVerticalDrag(drag.wallId, deltaFtX);
+      }
+      render();
+    }
+  }, { passive: false });
+
+  canvas.addEventListener('touchend', function(e) {
+    if (state === 'DRAGGING') {
+      state = 'IDLE';
+      drag = null;
+      render();
+    }
+  });
+
+  canvas.addEventListener('touchcancel', function(e) {
+    if (state === 'DRAGGING') {
+      state = 'IDLE';
+      drag = null;
       render();
     }
   });
