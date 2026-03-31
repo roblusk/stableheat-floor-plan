@@ -850,7 +850,12 @@
       const dist = Math.sqrt((px - hpx) ** 2 + (py - hpy) ** 2);
       if (dist < HANDLE_SIZE + 6) {
         state = 'DRAGGING';
-        drag = { handle: h, handleIdx: h.idx, wallId: h.wallId, isHorizontal: h.isHorizontal };
+        drag = {
+          handle: h, handleIdx: h.idx, wallId: h.wallId, isHorizontal: h.isHorizontal,
+          startPx: px, startPy: py,
+          startW: room.w, startH: room.h,
+          startCutouts: cutouts.map(c => ({ ...c }))
+        };
         canvas.style.cursor = h.isHorizontal ? 'ns-resize' : 'ew-resize';
         render();
         return;
@@ -860,11 +865,13 @@
 
   canvas.addEventListener('mousemove', function(e) {
     if (state === 'DRAGGING' && drag) {
-      const rm = mouseToRoom(e);
+      const { px, py } = getMousePos(e);
+      const deltaFtX = pxToFt(px - drag.startPx);
+      const deltaFtY = pxToFt(py - drag.startPy);
       if (drag.isHorizontal) {
-        applyHorizontalDrag(drag.wallId, rm.ft_y);
+        applyHorizontalDrag(drag.wallId, deltaFtY);
       } else {
-        applyVerticalDrag(drag.wallId, rm.ft_x);
+        applyVerticalDrag(drag.wallId, deltaFtX);
       }
       render();
       return;
@@ -910,50 +917,68 @@
     }
   });
 
-  function applyHorizontalDrag(wallId, newY) {
-    const sy = snapVal(newY);
+  function applyHorizontalDrag(wallId, deltaFtY) {
+    // deltaFtY: how far the mouse moved in feet from drag start (positive = down)
+    const d = drag;
 
     if (wallId === 'bottom') {
-      const newH = snapVal(Math.max(MIN_DIM, sy));
+      // Dragging bottom wall down grows the room
+      const newH = snapVal(Math.max(MIN_DIM, d.startH + deltaFtY));
       for (const c of cutouts) {
         if (newH < c.h + MIN_DIM) return;
       }
       room.h = newH;
-    } else if (wallId === 'top' && cutouts.length === 0) {
-      // Top wall only draggable without cutouts (origin shifts are complex)
-      return;
+    } else if (wallId === 'top') {
+      // Dragging top wall down shrinks the room (opposite direction)
+      const newH = snapVal(Math.max(MIN_DIM, d.startH - deltaFtY));
+      for (const c of cutouts) {
+        if (newH < c.h + MIN_DIM) return;
+      }
+      room.h = newH;
     } else if (wallId.startsWith('cutout-h-')) {
       const corner = wallId.replace('cutout-h-', '');
       const c = cutouts.find(ct => ct.corner === corner);
-      if (!c) return;
+      const sc = d.startCutouts.find(ct => ct.corner === corner);
+      if (!c || !sc) return;
       if (corner === 'tl' || corner === 'tr') {
-        c.h = snapVal(Math.max(1, Math.min(room.h - MIN_DIM, sy)));
+        // Cutout wall moves down = cutout gets taller
+        c.h = snapVal(Math.max(1, Math.min(room.h - MIN_DIM, sc.h + deltaFtY)));
       } else {
-        c.h = snapVal(Math.max(1, Math.min(room.h - MIN_DIM, room.h - sy)));
+        // bl/br: cutout wall moves up = cutout gets taller
+        c.h = snapVal(Math.max(1, Math.min(room.h - MIN_DIM, sc.h - deltaFtY)));
       }
     }
   }
 
-  function applyVerticalDrag(wallId, newX) {
-    const sx = snapVal(newX);
+  function applyVerticalDrag(wallId, deltaFtX) {
+    // deltaFtX: how far the mouse moved in feet from drag start (positive = right)
+    const d = drag;
 
     if (wallId === 'right') {
-      const newW = snapVal(Math.max(MIN_DIM, sx));
+      // Dragging right wall right grows the room
+      const newW = snapVal(Math.max(MIN_DIM, d.startW + deltaFtX));
       for (const c of cutouts) {
         if (newW < c.w + MIN_DIM) return;
       }
       room.w = newW;
     } else if (wallId === 'left') {
-      // Left wall anchored at origin
-      return;
+      // Dragging left wall right shrinks the room (opposite direction)
+      const newW = snapVal(Math.max(MIN_DIM, d.startW - deltaFtX));
+      for (const c of cutouts) {
+        if (newW < c.w + MIN_DIM) return;
+      }
+      room.w = newW;
     } else if (wallId.startsWith('cutout-v-')) {
       const corner = wallId.replace('cutout-v-', '');
       const c = cutouts.find(ct => ct.corner === corner);
-      if (!c) return;
+      const sc = d.startCutouts.find(ct => ct.corner === corner);
+      if (!c || !sc) return;
       if (corner === 'tl' || corner === 'bl') {
-        c.w = snapVal(Math.max(1, Math.min(room.w - MIN_DIM, sx)));
+        // Cutout wall moves right = cutout gets wider
+        c.w = snapVal(Math.max(1, Math.min(room.w - MIN_DIM, sc.w + deltaFtX)));
       } else {
-        c.w = snapVal(Math.max(1, Math.min(room.w - MIN_DIM, room.w - sx)));
+        // tr/br: cutout wall moves left = cutout gets wider
+        c.w = snapVal(Math.max(1, Math.min(room.w - MIN_DIM, sc.w - deltaFtX)));
       }
     }
   }
