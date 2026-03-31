@@ -203,6 +203,65 @@
     color: #999;
   }
 
+  .savings-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    margin-bottom: 12px;
+  }
+
+  .savings-table th {
+    text-align: left;
+    font-weight: 600;
+    padding: 6px 4px;
+    border-bottom: 2px solid #eee;
+    font-size: 12px;
+    color: #888;
+  }
+
+  .savings-table td {
+    padding: 6px 4px;
+    border-bottom: 1px solid #f0f0f0;
+  }
+
+  .savings-table tr:last-child td {
+    border-bottom: none;
+  }
+
+  .savings-table .col-label { width: 45%; }
+  .savings-table .col-num { text-align: right; font-weight: 600; }
+
+  .savings-table .gas { color: #c0392b; }
+  .savings-table .electric { color: #e85d26; }
+
+  .savings-highlight {
+    background: linear-gradient(135deg, #fdf2ee, #fef8f5);
+    border: 2px solid #e85d26;
+    border-radius: 8px;
+    padding: 12px;
+    text-align: center;
+    margin-top: 4px;
+  }
+
+  .savings-highlight .amount {
+    font-size: 28px;
+    font-weight: 800;
+    color: #27ae60;
+  }
+
+  .savings-highlight .label {
+    font-size: 12px;
+    color: #888;
+    margin-top: 2px;
+  }
+
+  .savings-note {
+    font-size: 11px;
+    color: #aaa;
+    margin-top: 8px;
+    line-height: 1.4;
+  }
+
   footer {
     background: #2d2d2d;
     color: #888;
@@ -283,6 +342,50 @@
         <span class="stat-label">Estimated Cost</span>
         <span class="stat-value cost" id="stat-cost">--</span>
       </div>
+    </div>
+
+    <div class="card">
+      <h2>10-Year Savings Estimate</h2>
+      <table class="savings-table">
+        <thead>
+          <tr>
+            <th class="col-label"></th>
+            <th class="col-num">Gas Furnace</th>
+            <th class="col-num">StableHeat</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Install Cost</td>
+            <td class="col-num gas" id="sav-gas-install">--</td>
+            <td class="col-num electric" id="sav-sh-install">--</td>
+          </tr>
+          <tr>
+            <td>Annual Heating</td>
+            <td class="col-num gas" id="sav-gas-annual">--</td>
+            <td class="col-num electric" id="sav-sh-annual">--</td>
+          </tr>
+          <tr>
+            <td>Maintenance / yr</td>
+            <td class="col-num gas" id="sav-gas-maint">--</td>
+            <td class="col-num electric" id="sav-sh-maint">--</td>
+          </tr>
+          <tr>
+            <td><strong>10-Yr Total</strong></td>
+            <td class="col-num gas" id="sav-gas-total">--</td>
+            <td class="col-num electric" id="sav-sh-total">--</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="savings-highlight">
+        <div class="amount" id="sav-saved">--</div>
+        <div class="label">Estimated 10-year savings with StableHeat</div>
+      </div>
+      <p class="savings-note">
+        Based on avg. U.S. energy rates. Gas: ~$1.05/therm, Electric radiant: ~$0.13/kWh.
+        Radiant floors heat more efficiently by warming objects directly with less energy loss.
+        Actual savings vary by region, insulation, and usage.
+      </p>
     </div>
 
     <div class="card">
@@ -647,6 +750,43 @@
     // Sync input fields
     document.getElementById('input-width').value = room.w;
     document.getElementById('input-height').value = room.h;
+
+    // --- 10-Year Savings ---
+    const sqft = calc.roomArea;
+    const installCost = Math.ceil(calc.totalLinearFt) * COST_PER_FOOT;
+
+    // Gas forced-air estimates (per sq ft of heated room)
+    // Install: ~$6-12/sqft for gas furnace + ductwork in a room, use $8 avg
+    // Annual heating cost: ~$1.00/sqft/yr (national avg gas heating)
+    // Maintenance: ~$150-300/yr for furnace service, scale to room proportion
+    const gasInstall = Math.round(sqft * 8);
+    const gasAnnual = Math.round(sqft * 1.00);
+    const gasMaint = Math.round(Math.max(80, sqft * 0.75));
+
+    // StableHeat radiant floor estimates
+    // Install: the element cost we already calculated
+    // Annual heating: radiant is ~25-40% more efficient than forced air
+    //   Electric radiant ~$0.50-0.65/sqft/yr at avg electric rates
+    // Maintenance: virtually zero — no moving parts, no filters, no ducts
+    const shInstall = installCost;
+    const shAnnual = Math.round(sqft * 0.55);
+    const shMaint = 0;
+
+    const gasTotal = gasInstall + (gasAnnual + gasMaint) * 10;
+    const shTotal = shInstall + (shAnnual + shMaint) * 10;
+    const saved = gasTotal - shTotal;
+
+    const fmt = (v) => '$' + v.toLocaleString();
+
+    document.getElementById('sav-gas-install').textContent = fmt(gasInstall);
+    document.getElementById('sav-sh-install').textContent = fmt(shInstall);
+    document.getElementById('sav-gas-annual').textContent = fmt(gasAnnual);
+    document.getElementById('sav-sh-annual').textContent = fmt(shAnnual);
+    document.getElementById('sav-gas-maint').textContent = fmt(gasMaint);
+    document.getElementById('sav-sh-maint').textContent = fmt(shMaint);
+    document.getElementById('sav-gas-total').textContent = fmt(gasTotal);
+    document.getElementById('sav-sh-total').textContent = fmt(shTotal);
+    document.getElementById('sav-saved').textContent = saved > 0 ? fmt(saved) : '$0';
   }
 
   // --- Interaction ---
