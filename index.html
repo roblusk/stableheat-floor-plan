@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StableHeat Floor Plan Calculator</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #f5f0eb;
+    color: #2d2d2d;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  header {
+    background: #2d2d2d;
+    color: white;
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  header h1 {
+    font-size: 22px;
+    font-weight: 700;
+    color: #e85d26;
+  }
+
+  header p {
+    font-size: 14px;
+    color: #aaa;
+  }
+
+  main {
+    flex: 1;
+    display: flex;
+    gap: 24px;
+    padding: 24px;
+    max-width: 1400px;
+    width: 100%;
+    margin: 0 auto;
+  }
+
+  .canvas-section {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .toolbar {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .toolbar button {
+    padding: 8px 16px;
+    border: 2px solid #ddd;
+    border-radius: 20px;
+    background: white;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.15s;
+    font-weight: 500;
+  }
+
+  .toolbar button:hover {
+    border-color: #e85d26;
+    color: #e85d26;
+  }
+
+  .toolbar button.active {
+    background: #e85d26;
+    color: white;
+    border-color: #e85d26;
+  }
+
+  .toolbar button.danger {
+    color: #c0392b;
+    border-color: #e0c0bc;
+  }
+
+  .toolbar button.danger:hover {
+    background: #c0392b;
+    color: white;
+    border-color: #c0392b;
+  }
+
+  .canvas-wrapper {
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+    padding: 16px;
+    overflow: hidden;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    cursor: default;
+  }
+
+  .sidebar {
+    width: 300px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    flex-shrink: 0;
+  }
+
+  .card {
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+    padding: 20px;
+  }
+
+  .card h2 {
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #888;
+    margin-bottom: 16px;
+  }
+
+  .stat {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 8px 0;
+    border-bottom: 1px solid #f0f0f0;
+  }
+
+  .stat:last-child { border-bottom: none; }
+
+  .stat-label {
+    font-size: 14px;
+    color: #666;
+  }
+
+  .stat-value {
+    font-size: 20px;
+    font-weight: 700;
+    color: #2d2d2d;
+  }
+
+  .stat-value.cost {
+    color: #e85d26;
+    font-size: 28px;
+  }
+
+  .instructions {
+    font-size: 13px;
+    line-height: 1.6;
+    color: #666;
+  }
+
+  .instructions li {
+    margin-bottom: 6px;
+  }
+
+  .dimension-inputs {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+
+  .dim-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .dim-row label {
+    font-size: 13px;
+    color: #666;
+    width: 50px;
+  }
+
+  .dim-row input {
+    width: 70px;
+    padding: 6px 8px;
+    border: 2px solid #ddd;
+    border-radius: 8px;
+    font-size: 14px;
+    text-align: center;
+  }
+
+  .dim-row input:focus {
+    outline: none;
+    border-color: #e85d26;
+  }
+
+  .dim-row span {
+    font-size: 13px;
+    color: #999;
+  }
+
+  footer {
+    background: #2d2d2d;
+    color: #888;
+    padding: 12px 24px;
+    font-size: 12px;
+    text-align: center;
+  }
+
+  @media (max-width: 900px) {
+    main {
+      flex-direction: column;
+    }
+    .sidebar {
+      width: 100%;
+      flex-direction: row;
+      flex-wrap: wrap;
+    }
+    .sidebar .card {
+      flex: 1;
+      min-width: 250px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>StableHeat</h1>
+    <p>Heated Floor Plan Calculator</p>
+  </div>
+</header>
+
+<main>
+  <div class="canvas-section">
+    <div class="toolbar">
+      <button id="btn-add-cutout" title="Click, then click a corner of the room to add an L-shaped cutout">+ Add Cutout</button>
+      <button id="btn-remove-cutout" class="danger" title="Remove the last cutout">Remove Cutout</button>
+      <button id="btn-reset">Reset</button>
+    </div>
+    <div class="canvas-wrapper">
+      <canvas id="canvas"></canvas>
+    </div>
+  </div>
+
+  <div class="sidebar">
+    <div class="card">
+      <h2>Room Dimensions</h2>
+      <div class="dimension-inputs">
+        <div class="dim-row">
+          <label>Width</label>
+          <input type="number" id="input-width" min="3" max="50" step="0.5" value="15">
+          <span>ft</span>
+        </div>
+        <div class="dim-row">
+          <label>Depth</label>
+          <input type="number" id="input-height" min="3" max="50" step="0.5" value="12">
+          <span>ft</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Estimate</h2>
+      <div class="stat">
+        <span class="stat-label">Room Area</span>
+        <span class="stat-value" id="stat-area">--</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Heated Coverage</span>
+        <span class="stat-value" id="stat-coverage">--</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Element Length</span>
+        <span class="stat-value" id="stat-linear">--</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Estimated Cost</span>
+        <span class="stat-value cost" id="stat-cost">--</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>How to Use</h2>
+      <ol class="instructions">
+        <li>Drag the room walls or type dimensions to set your room size.</li>
+        <li>Click <strong>+ Add Cutout</strong>, then click a corner to create an L-shaped room.</li>
+        <li>Drag cutout walls to adjust the shape.</li>
+        <li>The orange strips show where heated elements will be placed.</li>
+        <li>Review the estimate on the right.</li>
+      </ol>
+    </div>
+  </div>
+</main>
+
+<footer>
+  StableHeat &mdash; Heated Floor Solutions. Estimates are approximate. Contact us for a detailed quote.
+</footer>
+
+<script>
+(function() {
+  'use strict';
+
+  // --- Constants ---
+  const COST_PER_FOOT = 15;
+  const STRIP_WIDTH_FT = 1;           // 12 inches = 1 foot
+  const WALL_INSET_FT = 0.25;         // 3 inches
+  const STRIP_GAP_FT = 0.25;          // 3 inches between strips
+  const PIXELS_PER_FOOT = 40;
+  const CANVAS_PADDING = 60;          // pixels around room for dimension labels
+  const SNAP = 0.5;                   // snap to half-foot increments
+  const MIN_DIM = 3;                  // minimum room dimension in feet
+  const HANDLE_SIZE = 8;              // drag handle size in pixels
+
+  // --- State ---
+  let room = { w: 15, h: 12 };
+  let cutouts = [];  // { corner: 'tl'|'tr'|'bl'|'br', w: number, h: number }
+  let state = 'IDLE'; // IDLE, PLACING_CUTOUT, DRAGGING
+  let drag = null;    // { type: 'wall'|'cutout-wall', ... }
+
+  // --- Canvas setup ---
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+
+  function resizeCanvas() {
+    const wrapper = canvas.parentElement;
+    const displayW = wrapper.clientWidth - 32;
+    const displayH = Math.max(500, window.innerHeight - 250);
+    canvas.style.width = displayW + 'px';
+    canvas.style.height = displayH + 'px';
+    canvas.width = displayW * dpr;
+    canvas.height = displayH * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    render();
+  }
+
+  function canvasW() { return canvas.width / dpr; }
+  function canvasH() { return canvas.height / dpr; }
+
+  // Convert room feet to canvas pixels (origin at room top-left)
+  function roomOrigin() {
+    const rw = room.w * PIXELS_PER_FOOT;
+    const rh = room.h * PIXELS_PER_FOOT;
+    return {
+      x: Math.max(CANVAS_PADDING, (canvasW() - rw) / 2),
+      y: Math.max(CANVAS_PADDING, (canvasH() - rh) / 2)
+    };
+  }
+
+  function ftToPx(ft) { return ft * PIXELS_PER_FOOT; }
+  function pxToFt(px) { return px / PIXELS_PER_FOOT; }
+
+  function snapVal(v) { return Math.round(v / SNAP) * SNAP; }
+
+  // --- Room geometry ---
+  // Build the polygon vertices for the room (clockwise from top-left)
+  function getRoomPolygon() {
+    const W = room.w, H = room.h;
+    if (cutouts.length === 0) {
+      return [
+        { x: 0, y: 0 }, { x: W, y: 0 },
+        { x: W, y: H }, { x: 0, y: H }
+      ];
+    }
+
+    // Start with full rectangle, carve out cutouts
+    // We support cutouts from corners only
+    // Build polygon by walking clockwise
+    let pts = [];
+    // For each corner, check if there's a cutout
+    const tl = cutouts.find(c => c.corner === 'tl');
+    const tr = cutouts.find(c => c.corner === 'tr');
+    const br = cutouts.find(c => c.corner === 'br');
+    const bl = cutouts.find(c => c.corner === 'bl');
+
+    // Top-left corner
+    if (tl) {
+      pts.push({ x: tl.w, y: 0 });
+      // we'll insert the indent below
+    } else {
+      pts.push({ x: 0, y: 0 });
+    }
+
+    // Top-right corner
+    if (tr) {
+      pts.push({ x: W - tr.w, y: 0 });
+      pts.push({ x: W - tr.w, y: tr.h });
+      pts.push({ x: W, y: tr.h });
+    } else {
+      pts.push({ x: W, y: 0 });
+    }
+
+    // Bottom-right corner
+    if (br) {
+      pts.push({ x: W, y: H - br.h });
+      pts.push({ x: W - br.w, y: H - br.h });
+      pts.push({ x: W - br.w, y: H });
+    } else {
+      pts.push({ x: W, y: H });
+    }
+
+    // Bottom-left corner
+    if (bl) {
+      pts.push({ x: bl.w, y: H });
+      pts.push({ x: bl.w, y: H - bl.h });
+      pts.push({ x: 0, y: H - bl.h });
+    } else {
+      pts.push({ x: 0, y: H });
+    }
+
+    // Close top-left
+    if (tl) {
+      pts.push({ x: 0, y: tl.h });
+      pts.push({ x: tl.w, y: tl.h });
+    }
+
+    return pts;
+  }
+
+  function getRoomArea() {
+    let area = room.w * room.h;
+    for (const c of cutouts) {
+      area -= c.w * c.h;
+    }
+    return area;
+  }
+
+  // Get horizontal spans at a given y range [y0, y1] (in feet)
+  function getHorizontalSpans(y0, y1) {
+    // Start with full width
+    let xMin = 0, xMax = room.w;
+    if (y0 >= room.h || y1 <= 0) return [];
+
+    // Clip to room
+    y0 = Math.max(0, y0);
+    y1 = Math.min(room.h, y1);
+
+    // Check cutouts
+    // A cutout removes a rectangular region from a corner
+    // We need to find x-ranges that are inside the room
+    let spans = [{ x0: xMin, x1: xMax }];
+
+    for (const c of cutouts) {
+      let cx0, cx1, cy0, cy1;
+      if (c.corner === 'tl') { cx0 = 0; cx1 = c.w; cy0 = 0; cy1 = c.h; }
+      else if (c.corner === 'tr') { cx0 = room.w - c.w; cx1 = room.w; cy0 = 0; cy1 = c.h; }
+      else if (c.corner === 'bl') { cx0 = 0; cx1 = c.w; cy0 = room.h - c.h; cy1 = room.h; }
+      else if (c.corner === 'br') { cx0 = room.w - c.w; cx1 = room.w; cy0 = room.h - c.h; cy1 = room.h; }
+
+      // Does this cutout overlap the y range?
+      if (y0 < cy1 && y1 > cy0) {
+        // Remove [cx0, cx1] from spans
+        let newSpans = [];
+        for (const s of spans) {
+          if (s.x1 <= cx0 || s.x0 >= cx1) {
+            newSpans.push(s);
+          } else {
+            if (s.x0 < cx0) newSpans.push({ x0: s.x0, x1: cx0 });
+            if (s.x1 > cx1) newSpans.push({ x0: cx1, x1: s.x1 });
+          }
+        }
+        spans = newSpans;
+      }
+    }
+
+    return spans;
+  }
+
+  // --- Heating calculation ---
+  function calculateHeating() {
+    const strips = [];
+    const pitch = STRIP_WIDTH_FT + STRIP_GAP_FT; // 1.25 ft center-to-center
+
+    let y = WALL_INSET_FT;
+    while (y + STRIP_WIDTH_FT + WALL_INSET_FT <= room.h) {
+      const spans = getHorizontalSpans(y, y + STRIP_WIDTH_FT);
+      for (const span of spans) {
+        const x0 = span.x0 + WALL_INSET_FT;
+        const x1 = span.x1 - WALL_INSET_FT;
+        if (x1 - x0 > 0.5) { // only if strip is reasonably long
+          strips.push({ x: x0, y: y, w: x1 - x0, h: STRIP_WIDTH_FT });
+        }
+      }
+      y += pitch;
+    }
+
+    const totalLinearFt = strips.reduce((sum, s) => sum + s.w, 0);
+    const heatedArea = strips.reduce((sum, s) => sum + s.w * s.h, 0);
+
+    return {
+      strips,
+      totalLinearFt,
+      heatedArea,
+      cost: totalLinearFt * COST_PER_FOOT,
+      roomArea: getRoomArea()
+    };
+  }
+
+  // --- Rendering ---
+  function render() {
+    const cw = canvasW(), ch = canvasH();
+    const origin = roomOrigin();
+
+    ctx.clearRect(0, 0, cw, ch);
+
+    // Draw grid
+    ctx.save();
+    ctx.strokeStyle = '#e8e4e0';
+    ctx.lineWidth = 0.5;
+    const gridSpacing = PIXELS_PER_FOOT;
+    for (let x = origin.x % gridSpacing; x < cw; x += gridSpacing) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, ch); ctx.stroke();
+    }
+    for (let y = origin.y % gridSpacing; y < ch; y += gridSpacing) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cw, y); ctx.stroke();
+    }
+    ctx.restore();
+
+    // Draw room
+    ctx.save();
+    ctx.translate(origin.x, origin.y);
+
+    const poly = getRoomPolygon();
+
+    // Room fill
+    ctx.beginPath();
+    ctx.moveTo(ftToPx(poly[0].x), ftToPx(poly[0].y));
+    for (let i = 1; i < poly.length; i++) {
+      ctx.lineTo(ftToPx(poly[i].x), ftToPx(poly[i].y));
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#faf7f4';
+    ctx.fill();
+
+    // Draw heating strips
+    const calc = calculateHeating();
+    for (const strip of calc.strips) {
+      ctx.fillStyle = 'rgba(232, 93, 38, 0.25)';
+      ctx.fillRect(ftToPx(strip.x), ftToPx(strip.y), ftToPx(strip.w), ftToPx(strip.h));
+      ctx.strokeStyle = 'rgba(232, 93, 38, 0.6)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(ftToPx(strip.x), ftToPx(strip.y), ftToPx(strip.w), ftToPx(strip.h));
+    }
+
+    // Room walls
+    ctx.beginPath();
+    ctx.moveTo(ftToPx(poly[0].x), ftToPx(poly[0].y));
+    for (let i = 1; i < poly.length; i++) {
+      ctx.lineTo(ftToPx(poly[i].x), ftToPx(poly[i].y));
+    }
+    ctx.closePath();
+    ctx.strokeStyle = '#2d2d2d';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Dimension labels on each wall segment
+    ctx.font = '12px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillStyle = '#555';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % poly.length];
+      const mx = ftToPx((a.x + b.x) / 2);
+      const my = ftToPx((a.y + b.y) / 2);
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.sqrt(dx * dx + dy * dy);
+      if (len < 0.5) continue;
+
+      const label = len.toFixed(1).replace(/\.0$/, '') + ' ft';
+      const offset = 20;
+
+      if (Math.abs(dy) < 0.01) {
+        // Horizontal wall
+        const yOff = a.y < room.h / 2 ? -offset : offset;
+        ctx.fillText(label, mx, my + yOff);
+      } else {
+        // Vertical wall
+        const xOff = a.x < room.w / 2 ? -offset : offset;
+        ctx.save();
+        ctx.translate(mx + xOff, my);
+        ctx.rotate(-Math.PI / 2);
+        ctx.fillText(label, 0, 0);
+        ctx.restore();
+      }
+    }
+
+    // Draw drag handles on wall midpoints
+    drawHandles(poly);
+
+    ctx.restore();
+
+    // Update stats
+    updateStats(calc);
+  }
+
+  function drawHandles(poly) {
+    const handles = getHandles(poly);
+    for (const h of handles) {
+      ctx.fillStyle = state === 'DRAGGING' && drag && drag.handleIdx === h.idx ? '#e85d26' : '#fff';
+      ctx.strokeStyle = '#e85d26';
+      ctx.lineWidth = 2;
+      const px = ftToPx(h.x);
+      const py = ftToPx(h.y);
+      ctx.beginPath();
+      ctx.arc(px, py, HANDLE_SIZE, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  function getHandles(poly) {
+    if (!poly) poly = getRoomPolygon();
+    const handles = [];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % poly.length];
+      const len = Math.sqrt((b.x - a.x) ** 2 + (b.y - a.y) ** 2);
+      if (len < 0.5) continue;
+      handles.push({
+        x: (a.x + b.x) / 2,
+        y: (a.y + b.y) / 2,
+        segIdx: i,
+        idx: handles.length,
+        ax: a.x, ay: a.y,
+        bx: b.x, by: b.y,
+        isHorizontal: Math.abs(b.y - a.y) < 0.01
+      });
+    }
+    return handles;
+  }
+
+  function updateStats(calc) {
+    document.getElementById('stat-area').textContent = calc.roomArea.toFixed(1) + ' sq ft';
+    document.getElementById('stat-coverage').textContent = calc.heatedArea.toFixed(1) + ' sq ft';
+    document.getElementById('stat-linear').textContent = Math.ceil(calc.totalLinearFt) + ' ft';
+    document.getElementById('stat-cost').textContent = '$' + (Math.ceil(calc.totalLinearFt) * COST_PER_FOOT).toLocaleString();
+
+    // Sync input fields
+    document.getElementById('input-width').value = room.w;
+    document.getElementById('input-height').value = room.h;
+  }
+
+  // --- Interaction ---
+  function getMousePos(e) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      px: e.clientX - rect.left,
+      py: e.clientY - rect.top
+    };
+  }
+
+  function mouseToRoom(e) {
+    const { px, py } = getMousePos(e);
+    const origin = roomOrigin();
+    return {
+      ft_x: pxToFt(px - origin.x),
+      ft_y: pxToFt(py - origin.y)
+    };
+  }
+
+  canvas.addEventListener('mousedown', function(e) {
+    if (state === 'PLACING_CUTOUT') {
+      placeCutout(e);
+      return;
+    }
+
+    const { px, py } = getMousePos(e);
+    const origin = roomOrigin();
+    const handles = getHandles();
+
+    for (const h of handles) {
+      const hpx = ftToPx(h.x) + origin.x;
+      const hpy = ftToPx(h.y) + origin.y;
+      const dist = Math.sqrt((px - hpx) ** 2 + (py - hpy) ** 2);
+      if (dist < HANDLE_SIZE + 6) {
+        state = 'DRAGGING';
+        drag = { handle: h, handleIdx: h.idx };
+        canvas.style.cursor = h.isHorizontal ? 'ns-resize' : 'ew-resize';
+        render();
+        return;
+      }
+    }
+  });
+
+  canvas.addEventListener('mousemove', function(e) {
+    if (state === 'DRAGGING' && drag) {
+      const rm = mouseToRoom(e);
+      const h = drag.handle;
+
+      if (h.isHorizontal) {
+        // Moving a horizontal wall up/down
+        applyHorizontalDrag(h, rm.ft_y);
+      } else {
+        // Moving a vertical wall left/right
+        applyVerticalDrag(h, rm.ft_x);
+      }
+      render();
+      return;
+    }
+
+    // Update cursor on hover
+    const { px, py } = getMousePos(e);
+    const origin = roomOrigin();
+    const handles = getHandles();
+    let hovering = false;
+
+    for (const h of handles) {
+      const hpx = ftToPx(h.x) + origin.x;
+      const hpy = ftToPx(h.y) + origin.y;
+      const dist = Math.sqrt((px - hpx) ** 2 + (py - hpy) ** 2);
+      if (dist < HANDLE_SIZE + 6) {
+        canvas.style.cursor = h.isHorizontal ? 'ns-resize' : 'ew-resize';
+        hovering = true;
+        break;
+      }
+    }
+
+    if (!hovering) {
+      canvas.style.cursor = state === 'PLACING_CUTOUT' ? 'crosshair' : 'default';
+    }
+  });
+
+  canvas.addEventListener('mouseup', function() {
+    if (state === 'DRAGGING') {
+      state = 'IDLE';
+      drag = null;
+      canvas.style.cursor = 'default';
+      render();
+    }
+  });
+
+  canvas.addEventListener('mouseleave', function() {
+    if (state === 'DRAGGING') {
+      state = 'IDLE';
+      drag = null;
+      canvas.style.cursor = 'default';
+      render();
+    }
+  });
+
+  function applyHorizontalDrag(h, newY) {
+    const sy = snapVal(newY);
+
+    // Determine which wall this is
+    // For the main rect: top wall y=0, bottom wall y=room.h
+    // For cutouts, it depends on the corner
+
+    const wallY = h.ay; // y-coordinate of this horizontal segment
+    const poly = getRoomPolygon();
+    const a = poly[h.segIdx];
+    const b = poly[(h.segIdx + 1) % poly.length];
+
+    // Check if this is the main top wall (y=0), main bottom wall (y=room.h)
+    // or a cutout wall
+    if (Math.abs(wallY) < 0.01 && cutouts.length === 0) {
+      // Top wall of simple rect - resize from top
+      const delta = sy;
+      const newH = room.h - delta;
+      if (newH >= MIN_DIM) { room.h = newH; /* shift would be complex, skip */ }
+    } else if (Math.abs(wallY - room.h) < 0.01) {
+      // Bottom wall
+      const newH = snapVal(Math.max(MIN_DIM, sy));
+      // Ensure cutouts still fit
+      for (const c of cutouts) {
+        if (newH < c.h + MIN_DIM) return;
+      }
+      room.h = newH;
+    } else if (Math.abs(wallY) < 0.01) {
+      // Top wall with cutouts - just resize room height from bottom
+      return;
+    } else {
+      // Cutout horizontal wall
+      for (const c of cutouts) {
+        let cutWallY;
+        if (c.corner === 'tl' || c.corner === 'tr') cutWallY = c.h;
+        else cutWallY = room.h - c.h;
+
+        if (Math.abs(wallY - cutWallY) < 0.3) {
+          if (c.corner === 'tl' || c.corner === 'tr') {
+            c.h = snapVal(Math.max(1, Math.min(room.h - MIN_DIM, sy)));
+          } else {
+            c.h = snapVal(Math.max(1, Math.min(room.h - MIN_DIM, room.h - sy)));
+          }
+          return;
+        }
+      }
+    }
+  }
+
+  function applyVerticalDrag(h, newX) {
+    const sx = snapVal(newX);
+    const wallX = h.ax;
+
+    if (Math.abs(wallX - room.w) < 0.01 || (Math.abs(wallX - room.w) < 0.01)) {
+      // Right wall
+      const newW = snapVal(Math.max(MIN_DIM, sx));
+      for (const c of cutouts) {
+        if (newW < c.w + MIN_DIM) return;
+      }
+      room.w = newW;
+    } else if (Math.abs(wallX) < 0.01 && cutouts.length === 0) {
+      // Left wall of simple rect
+      return; // anchored at origin
+    } else {
+      // Cutout vertical wall
+      for (const c of cutouts) {
+        let cutWallX;
+        if (c.corner === 'tl' || c.corner === 'bl') cutWallX = c.w;
+        else cutWallX = room.w - c.w;
+
+        if (Math.abs(wallX - cutWallX) < 0.3) {
+          if (c.corner === 'tl' || c.corner === 'bl') {
+            c.w = snapVal(Math.max(1, Math.min(room.w - MIN_DIM, sx)));
+          } else {
+            c.w = snapVal(Math.max(1, Math.min(room.w - MIN_DIM, room.w - sx)));
+          }
+          return;
+        }
+      }
+    }
+  }
+
+  // --- Cutout placement ---
+  function placeCutout(e) {
+    const rm = mouseToRoom(e);
+    // Determine which corner is closest
+    const corners = [
+      { corner: 'tl', x: 0, y: 0 },
+      { corner: 'tr', x: room.w, y: 0 },
+      { corner: 'bl', x: 0, y: room.h },
+      { corner: 'br', x: room.w, y: room.h }
+    ];
+
+    // Filter out corners that already have cutouts
+    const available = corners.filter(c => !cutouts.find(cut => cut.corner === c.corner));
+    if (available.length === 0) {
+      state = 'IDLE';
+      document.getElementById('btn-add-cutout').classList.remove('active');
+      return;
+    }
+
+    let closest = available[0];
+    let minDist = Infinity;
+    for (const c of available) {
+      const d = Math.sqrt((rm.ft_x - c.x) ** 2 + (rm.ft_y - c.y) ** 2);
+      if (d < minDist) { minDist = d; closest = c; }
+    }
+
+    // Create a default cutout (3x3 ft)
+    const defaultW = Math.min(3, room.w - MIN_DIM);
+    const defaultH = Math.min(3, room.h - MIN_DIM);
+    if (defaultW < 1 || defaultH < 1) return;
+
+    cutouts.push({ corner: closest.corner, w: defaultW, h: defaultH });
+    state = 'IDLE';
+    document.getElementById('btn-add-cutout').classList.remove('active');
+    render();
+  }
+
+  // --- Buttons ---
+  document.getElementById('btn-add-cutout').addEventListener('click', function() {
+    if (state === 'PLACING_CUTOUT') {
+      state = 'IDLE';
+      this.classList.remove('active');
+      canvas.style.cursor = 'default';
+    } else {
+      state = 'PLACING_CUTOUT';
+      this.classList.add('active');
+      canvas.style.cursor = 'crosshair';
+    }
+  });
+
+  document.getElementById('btn-remove-cutout').addEventListener('click', function() {
+    if (cutouts.length > 0) {
+      cutouts.pop();
+      render();
+    }
+  });
+
+  document.getElementById('btn-reset').addEventListener('click', function() {
+    room.w = 15;
+    room.h = 12;
+    cutouts = [];
+    state = 'IDLE';
+    document.getElementById('btn-add-cutout').classList.remove('active');
+    canvas.style.cursor = 'default';
+    render();
+  });
+
+  // Dimension inputs
+  document.getElementById('input-width').addEventListener('change', function() {
+    const v = parseFloat(this.value);
+    if (!isNaN(v) && v >= MIN_DIM && v <= 50) {
+      for (const c of cutouts) {
+        if (v < c.w + MIN_DIM) return;
+      }
+      room.w = snapVal(v);
+      render();
+    }
+  });
+
+  document.getElementById('input-height').addEventListener('change', function() {
+    const v = parseFloat(this.value);
+    if (!isNaN(v) && v >= MIN_DIM && v <= 50) {
+      for (const c of cutouts) {
+        if (v < c.h + MIN_DIM) return;
+      }
+      room.h = snapVal(v);
+      render();
+    }
+  });
+
+  // --- Init ---
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+})();
+</script>
+
+</body>
+</html>
